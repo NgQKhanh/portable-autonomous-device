@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <type_traits>
 
 #include "Infrastructure/Utilities/Assert.hpp"
 
@@ -9,7 +10,13 @@ namespace pad::framework::infrastructure::utilities {
 template <typename T, uint16_t Capacity>
 class StaticList
 {
+   template <bool IsConst>
+   class IteratorBase;
+
 public:
+   using Iterator = IteratorBase<false>;
+   using ConstIterator = IteratorBase<true>;
+
    StaticList();
    bool push(const T& data);
    bool pop();
@@ -21,6 +28,23 @@ public:
    uint16_t size() const;
    bool isEmpty() const;
    bool isFull() const;
+
+   Iterator begin()
+   {
+      return Iterator(this, m_head);
+   }
+   Iterator end()
+   {
+      return Iterator(this, INVALID_INDEX);
+   }
+   ConstIterator begin() const
+   {
+      return ConstIterator(this, m_head);
+   }
+   ConstIterator end() const
+   {
+      return ConstIterator(this, INVALID_INDEX);
+   }
 
 private:
    static constexpr uint16_t INVALID_INDEX = 0xFFFF;
@@ -34,6 +58,51 @@ private:
    {
       T data{};
       uint16_t next{INVALID_INDEX};
+   };
+
+   template <bool IsConst>
+   class IteratorBase
+   {
+   public:
+      using Reference = std::conditional_t<IsConst, const T&, T&>;
+      using Pointer = std::conditional_t<IsConst, const T*, T*>;
+      using ListPtr = std::conditional_t<IsConst, const StaticList*, StaticList*>;
+
+      IteratorBase() = default;
+      IteratorBase(ListPtr list, uint16_t index) : m_list(list), m_index(index) {}
+
+      Reference operator*() const
+      {
+         PAD_ASSERT_MSG(m_list != nullptr && m_index < Capacity, "Dereferencing invalid iterator");
+         return m_list->m_nodes[m_index].data;
+      }
+
+      Pointer operator->() const
+      {
+         PAD_ASSERT_MSG(m_list != nullptr && m_index < Capacity, "Accessing invalid iterator");
+         return &m_list->m_nodes[m_index].data;
+      }
+
+      IteratorBase& operator++()
+      {
+         PAD_ASSERT_MSG(m_list != nullptr && m_index < Capacity, "Incrementing invalid iterator");
+         m_index = m_list->m_nodes[m_index].next;
+         return *this;
+      }
+
+      bool operator==(const IteratorBase& other) const
+      {
+         return (m_list == other.m_list) && (m_index == other.m_index);
+      }
+
+      bool operator!=(const IteratorBase& other) const
+      {
+         return !(*this == other);
+      }
+
+   private:
+      ListPtr m_list{nullptr};
+      uint16_t m_index{INVALID_INDEX};
    };
 
    Node m_nodes[Capacity]{};
